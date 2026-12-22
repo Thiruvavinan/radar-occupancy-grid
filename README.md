@@ -15,8 +15,9 @@ official nuScenes `DetectionEval`.
 
 Amber is nuScenes ground truth, teal and red are what the radar found (red =
 moving, labelled with its speed). The boxes land on the right vehicles but are
-larger and offset — radar locates to about 1.4 m and measures neither height nor
-orientation, so those are filled with constants.
+offset, and most are smaller than the real vehicle — radar locates objects to
+about 1.8 m and measures neither height nor orientation, so those are filled
+with constants.
 
 ### The same frame, bird's-eye
 
@@ -33,48 +34,37 @@ appears as a square turned by the car's own heading.
 
 ## Results
 
-Detection quality on `mini_val`, measured against the ground truth radar can
-physically see, with classification ignored:
+Detection quality on `mini_val`, with classification ignored:
 
-| match distance | precision | recall | F1 | position error |
-|---|---|---|---|---|
-| 2.0 m | 32.3% | 46.3% | 38.1% | 1.37 m |
-| **4.0 m** | **43.4%** | **62.1%** | **51.1%** | 1.81 m |
-
-It finds about three in five visible objects, and is right a little over 40% of
-the time when it reports one. Against all annotations, 4 m precision is
-**66.3%**: the radar-visible score counts a detection that matches an object
-with no radar points as a false positive. Velocity error is **0.21 m/s** —
-Doppler is what radar measures well, but only its radial part, so an object
-crossing in front can look slower than it is, or even static.
-
-Split by whether the ground truth is actually moving (its own measured velocity,
-not its category — a parked car is not a mover and a walking pedestrian is), at
-a 2 m match:
-
-| | precision | recall | motion call correct |
+| | result | measured against | match |
 |---|---|---|---|
-| moving objects | 28.6% | 46.8% | 77.6% |
-| static objects | 33.4% | 46.1% | **99.0%** |
+| recall | **62%** (797 / 1,284 found) | radar-visible objects | 4 m |
+| precision | **66%** (1,218 / 1,838 correct) | all annotations | 4 m |
+| position error | 1.8 m | radar-visible objects | 4 m |
+| motion call correct | **99%** static / **78%** moving | radar-visible objects | 2 m |
 
-It finds moving and static objects about equally well, but calls stationary
-things right almost always while missing the motion of roughly one in five real
-movers.
+Recall counts only objects the radar returned at least one point from, since a
+radar-only detector cannot find an object it never saw. Precision counts against
+all annotations, because a detection on a real object is correct even when that
+object happened to have no radar points, and the radar-visible set would count
+it as a false positive.
 
-On the full official benchmark: **mAP 0.0067, NDS 0.0173, car AP 0.0667.** That
-is low almost entirely because radar carries no semantic information — it cannot
-tell a car from a pedestrian from a fence, so every detection is labelled `car`
-and nine of ten classes score zero by construction. Removing classification from
-the same nuScenes scoring code — every box collapsed to one class, scored
-against all annotations — gives AP **0.067**, 10× the mAP. That is almost
-exactly the car AP: the 10× is the ten-class average dividing car AP by ten, not
-a better detector hiding underneath. (Against radar-visible annotations only,
-the same single-class AP is 0.099.)
+At a stricter 2 m match, recall is 46% and precision 48%.
+
+On the official nuScenes benchmark the score is **mAP 0.0067** (car AP 0.067).
+Radar carries no semantic information — it cannot tell a car from a pedestrian
+from a fence — so every detection is labelled `car`, the other nine classes
+score zero by construction, and mAP is car AP averaged over ten classes.
 
 Other limits worth knowing: box height is a fixed 1.5 m and orientation is
 inferred from the velocity vector (identity when stationary) — radar measures
-neither; pedestrians are found but their motion is rarely right; there is no
+neither; Doppler measures only the radial part of velocity, so an object
+crossing in front can look slower than it is, or even static; there is no
 tracking; and with only 10 mini scenes there is no true held-out set.
+
+Full tables, both object sets at both match distances, the moving/static split,
+velocity error and single-class AP:
+[docs/stage1_radar_grid.md §9](docs/stage1_radar_grid.md#9-detailed-results).
 
 ## Run it
 

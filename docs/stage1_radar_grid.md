@@ -2,9 +2,9 @@
 
 Depth for anyone who wants it; the README is the two-minute version.
 
-Numbers in §6 are from the current code (commit c8afa1d). The tables in §5, §5b
-and §8 are kept as the record of how earlier choices were made; most predate
-that commit, and each says so.
+Numbers in §6 and §9 are from the current code (commit c8afa1d). The tables in
+§5, §5b and §8 are kept as the record of how earlier choices were made; most
+predate that commit, and each says so.
 
 ---
 
@@ -298,3 +298,53 @@ shifted 300 m land on it 0/20 times. Masking costs ~7 ms per frame.
 
 Requires the map expansion pack at `maps/expansion/*.json`; the module detects
 its absence and disables itself rather than failing.
+
+## 9. Detailed results
+
+mini_val, current code, classification collapsed to one class, from
+`outputs/stage1/detection_only_metrics.json`. Matching is nuScenes' own:
+detections sorted by score, each taking the nearest unclaimed ground truth
+within the match distance. The README quotes recall against radar-visible
+objects and precision against all annotations, and explains why.
+
+Two ground-truth sets. *Radar-visible* keeps annotations with at least one
+radar point: what a radar-only pipeline could in principle find. *All* keeps
+every eval-eligible annotation. Against the radar-visible set, a detection on a
+real object that happened to have no radar points counts as a false positive,
+so precision there is understated.
+
+| ground truth | match | precision | recall | TP | FP | FN | position error |
+|---|---|---|---|---|---|---|---|
+| radar-visible | 2 m | 32.3% | 46.3% | 594 | 1244 | 690 | 1.37 m |
+| radar-visible | 4 m | 43.4% | **62.1%** | 797 | 1041 | 487 | 1.81 m |
+| all | 2 m | 47.6% | 24.9% | 874 | 964 | 2640 | 1.32 m |
+| all | 4 m | **66.3%** | 34.7% | 1218 | 620 | 2296 | 1.77 m |
+
+**Moving vs static**, at a 2 m match. Ground truth is split by its own measured
+velocity (> 0.5 m/s), not by category: a parked car is static and a walking
+pedestrian is moving. A detection's motion call is right when its own speed
+agrees.
+
+| ground truth | | precision | recall | motion call correct |
+|---|---|---|---|---|
+| radar-visible | moving | 28.6% | 46.8% | 77.6% |
+| radar-visible | static | 33.4% | 46.1% | **99.0%** |
+| all | moving | 41.9% | 20.1% | 65.8% |
+| all | static | 49.3% | 26.5% | **98.8%** |
+
+It finds moving and static objects about equally well, calls stationary things
+right almost always, and misses the motion of about one in five radar-visible
+movers.
+
+**Velocity error** (nuScenes `vel_err`, 2 m match): **0.21 m/s** against
+radar-visible objects, 0.24 m/s against all. Two cautions. About 80% of matched
+objects are static, which flatters the average. And Doppler measures only the
+radial part of velocity, so an object crossing in front can look slower than it
+is, or even static.
+
+**AP.** Official: mAP 0.0067, car AP 0.0667, NDS 0.0173. With every box,
+predicted and ground truth, collapsed to one class, the same nuScenes scoring
+code gives single-class AP **0.067** against all annotations and 0.099 against
+radar-visible ones. The first is 10× the mAP but almost exactly the car AP: the
+10× is the ten-class average dividing car AP by ten, not a better detector
+hiding underneath.
