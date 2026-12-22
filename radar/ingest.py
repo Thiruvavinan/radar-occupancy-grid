@@ -8,7 +8,7 @@ Per processing cycle (one nuScenes keyframe):
      timestamp**, from the SLERP interpolator
   4. transform global -> ego at the shared reference time
 
-Step 3 is the one that matters: the radars fire up to ~34 ms apart, so using a
+Step 3 is the one that matters: the radars fire up to ~73 ms apart, so using a
 single keyframe pose for all five would misplace them relative to each other.
 """
 

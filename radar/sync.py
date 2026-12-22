@@ -1,10 +1,11 @@
 """SLERP ego-pose interpolation, for aligning five asynchronous radars.
 
-The five nuScenes radars do **not** fire together. Measured on the mini split,
-their sweeps land between -31 ms and +3 ms around the keyframe time -- a spread
-of ~34 ms, which at 15 m/s is half a metre of ego travel. Combining them into
-one point set without compensating for that would smear every static object
-across cells and undermine the accumulation the grid depends on.
+The five nuScenes radars do **not** fire together. Measured with `--verify` over
+202 keyframes of five mini scenes, the five sweeps of one keyframe spread over
+48.8 ms at the median and up to 73.3 ms, which at 15 m/s is 1.1 m of ego
+travel. Combining them into one point set without compensating for that would
+smear every static object across cells and undermine the accumulation the grid
+depends on.
 
 So each radar is pose-compensated at **its own capture time**:
 

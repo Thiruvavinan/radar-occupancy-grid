@@ -11,8 +11,8 @@ Two motions are compensated, and they are easy to confuse:
 
     ego motion     handled by the global keying above, plus the per-radar SLERP
                    pose lookup in radar/sync.py
-    object motion  handled by `_advect`: a moving cell is carried to
-                   center + v*dt before the next update, because at 2 Hz a car
+    object motion  handled by `_advect`: every cell's continuous position is
+                   moved by v*dt before the next update, because at 2 Hz a car
                    at 10 m/s crosses 5 cells between frames, never revisits
                    one, and would never accumulate
 """
@@ -44,11 +44,12 @@ class GridConfig:
     """Every tunable of the accumulation stage.
 
     Resolution is 1.0 m and the filter bar is log-odds 0.4, both chosen on
-    **mini_train** and then reported once on mini_val, so the headline numbers
-    are not fitted to the split they are quoted on. A 0.5 m grid was tried and
-    is slightly worse (class-agnostic recall 42.6% vs 44.4% at 4 m on
-    mini_train): radar is sparse enough that finer cells mostly split evidence
-    that should have accumulated together.
+    **mini_train**. Some later ablations used mini_val, the reporting split,
+    so not every choice is held out (docs/stage1_radar_grid.md §5). A 0.5 m grid
+    was tried and was slightly worse (class-agnostic recall 42.6% vs 44.4% at
+    4 m on mini_train, measured before commit c8afa1d, not re-measured): radar
+    is sparse enough that finer cells mostly split evidence that should have
+    accumulated together.
     """
 
     resolution: float = 1.0
@@ -69,9 +70,9 @@ class GridConfig:
     advect_dynamic_cells: bool = True
 
     # --- filtering before clustering ---------------------------------------
-    # log-odds 0.4 -> p >= 0.599. A stricter 0.7 was tried and costs far more
-    # recall than the precision it buys (18.5% -> 42.6% recall at 4 m when
-    # relaxed, precision 38.4% -> 24.9%), measured on mini_train.
+    # log-odds 0.4 -> p >= 0.599. A stricter 0.7 was tried on mini_train before
+    # commit c8afa1d, but only together with min_samples 2, so its own effect
+    # was never separated (docs/stage1_radar_grid.md §5); not re-measured.
     min_log_odds: float = 0.4
     min_hits: int = 2
     # A cell carrying a coherent ego-compensated velocity is admitted on ONE
@@ -80,8 +81,9 @@ class GridConfig:
     # observe twice in the same place, and a consistent speed over ground is
     # itself corroboration, since clutter does not produce one. It is the only
     # motion-aware rule in the pipeline that measurably earns its place --
-    # raising it to 2 costs 3.8 points of recall (35.3% -> 31.5%) for 2.3 points
-    # of precision.
+    # raising it to 2 cost 3.8 points of recall (35.3% -> 31.5%) for 2.3 points
+    # of precision, measured on mini_val before commit c8afa1d (docs §5b); not
+    # re-measured.
     min_hits_dynamic: int = 1
 
     @property
@@ -208,11 +210,13 @@ class RadarOccupancyGrid:
         `v * dt`, and a stationary cell has `v ~ 0` so it stays put on its own.
         An earlier version gated this on `|v| >= MOVING_SPEED`, on the reasoning
         that advecting static cells would inject velocity noise into the part of
-        the grid that already works. Measured, the gate changes nothing at all
-        (precision 56.7% vs 56.6%, recall and motion call identical), so it was
-        removed: velocity alone is sufficient, and one rule beats two.
+        the grid that already works. It was removed after a comparison showed no
+        difference (precision 56.7% vs 56.6%), but that comparison could not
+        have shown one: cells then snapped to their centre after each move, so a
+        cell under 0.5 m/s never left its square, gated or not. Not re-measured
+        since; one rule is simply the simpler choice.
 
-        Without advection in some form, a car at 10 m/s crosses ten 1 m cells
+        Without advection in some form, a car at 10 m/s crosses five 1 m cells
         between cycles, never revisits one, and never accumulates.
 
         The move is applied to the cell's continuous position, not its centre.

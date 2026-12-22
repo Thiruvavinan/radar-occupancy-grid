@@ -17,7 +17,8 @@ Where each field comes from, and what is honestly known versus assumed:
                   the cluster -- not the grid's running mean, which lags and
                   would report a stopped car as still moving.
     score         the cluster's mean occupancy probability.
-    class         a velocity rule only. See CLASSIFICATION_NOTE.
+    class         a single-label rule ('car' by default). See
+                  CLASSIFICATION_NOTE.
 """
 
 from __future__ import annotations
@@ -32,15 +33,15 @@ from radar.occupancy_grid import MOVING_SPEED
 
 #: The pipeline has **no semantic information whatsoever**. RCS and Doppler
 #: velocity cannot separate a car from a truck from a pedestrian without a
-#: learned classifier. The most that is honestly justifiable is a velocity
-#: split, so moving clusters are emitted as `car` and stationary ones as
-#: `barrier` -- the two official nuScenes classes that come closest to
-#: "generic mover" and "generic roadside object".
+#: learned classifier. The most that is honestly justifiable is a single label,
+#: or at most a velocity split: moving clusters as `car` and stationary ones as
+#: `barrier`, the two official nuScenes classes that come closest to "generic
+#: mover" and "generic roadside object".
 #:
 #: Consequence, stated before any results are shown: scored against the full
-#: 10-class nuScenes benchmark, the eight classes this pipeline never emits
-#: score exactly zero by construction. That is a scope limitation, not a
-#: detector failure.
+#: 10-class nuScenes benchmark, the classes this pipeline never emits score
+#: exactly zero by construction -- nine of ten under the default rule, eight
+#: under the velocity rule. That is a scope limitation, not a detector failure.
 #: Two rules are implemented, and which one is used changes the official mAP
 #: enormously -- for reasons that are about the label mapping, not about
 #: detection quality:
@@ -67,7 +68,7 @@ CLASS_RULES = ("all_car", "velocity")
 CLASSIFICATION_NOTE = (
     "no semantic information: radar RCS and Doppler cannot separate car from "
     "truck from pedestrian. Default rule labels every detection 'car'; "
-    "8 of 10 nuScenes classes are never predicted and score 0 by construction"
+    "9 of 10 nuScenes classes are never predicted and score 0 by construction"
 )
 
 MOVING_CLASS = "car"
