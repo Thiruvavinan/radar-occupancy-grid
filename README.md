@@ -13,17 +13,21 @@ official nuScenes `DetectionEval`.
 
 ![camera](outputs/stage1/scene-0103/camera_016.png)
 
-Amber is nuScenes ground truth, teal is what the radar found. The boxes land on
-the right vehicles but are larger and offset — radar locates to about 1.4 m and
-measures neither height nor orientation, so those are filled with constants.
+Amber is nuScenes ground truth, teal and red are what the radar found (red =
+moving, labelled with its speed). The boxes land on the right vehicles but are
+larger and offset — radar locates to about 1.4 m and measures neither height nor
+orientation, so those are filled with constants.
 
 ### The same frame, bird's-eye
 
-![BEV](outputs/stage1/scene-0103/frame_016.png)
+<img src="outputs/stage1/scene-0103/frame_016.png" alt="BEV" width="420">
 
-Forward is up, left is left. Grey squares are accumulated grid cells, amber
-dashed are annotations, teal and red are detections (red = moving, arrow = one
-second of travel).
+Ego frame: forward is up and left is left, 150 m ahead and behind and 50 m to
+each side. The dashed circle is the 50 m grid / evaluation range. Grey squares
+are accumulated grid cells, amber dashed are annotations, teal and red are
+detections (red = moving, arrow = one second of travel). Boxes are drawn at
+their reported heading; a stationary detection has no measured heading, so it
+appears as a square turned by the car's own heading.
 
 ---
 

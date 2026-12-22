@@ -110,7 +110,7 @@ not deleted and recreated on alternating frames).
 ## 4. Object-motion compensation (advection)
 
 A world-anchored grid accumulates static objects well and moving ones not at
-all: at 2 Hz a vehicle at 10 m/s crosses ten 1 m cells between cycles, never
+all: at 2 Hz a vehicle at 10 m/s crosses five 1 m cells between cycles, never
 revisits one, and never reaches a second hit. So before each update **every**
 cell is moved by `v·dt`. There is no static/dynamic branch: a stationary cell
 has `v ≈ 0` and stays put on its own. Where two cells land on one square the

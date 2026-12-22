@@ -170,8 +170,12 @@ def overlay(nusc, cycle, detections, camera="CAM_FRONT", out_path=None,
         colour = MOVING_COLOR if detection.is_moving else STATIC_COLOR
         _draw_box(ax, pixels, colour, 2.0)
         label = f"{detection.speed:.1f} m/s" if detection.is_moving else "static"
+        # Clipped to the image: a box running off the edge would otherwise put
+        # its label outside the photo, and the tight bounding box at save time
+        # would widen the figure with a blank strip to fit it.
         ax.text(float(pixels[0].mean()), float(pixels[1].min()) - 6, label,
-                color=colour, fontsize=7.5, ha="center", fontweight="bold")
+                color=colour, fontsize=7.5, ha="center", fontweight="bold",
+                clip_on=True)
         drawn += 1
 
     ax.set_xlim(0, width)
