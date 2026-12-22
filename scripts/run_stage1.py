@@ -44,8 +44,13 @@ from viz.camera_overlay import overlay
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def annotation_boxes(nusc, cycle, max_range=50.0):
-    """Radar-visible annotations for this keyframe, in the ego frame (plots only)."""
+def annotation_boxes(nusc, cycle, x_range, y_range, margin=10.0):
+    """Radar-visible annotations for this keyframe, in the ego frame (plots only).
+
+    Kept out to the whole plot rectangle, corners included, plus `margin` so a
+    box straddling the edge is still drawn (and clipped by the axes) rather than
+    vanishing. This is a plotting filter only; evaluation uses its own range.
+    """
     boxes = []
     for token in nusc.get("sample", cycle.sample_token)["anns"]:
         ann = nusc.get("sample_annotation", token)
@@ -54,7 +59,7 @@ def annotation_boxes(nusc, cycle, max_range=50.0):
         box = nusc.get_box(token)
         centre = transform_points(np.asarray(box.center).reshape(1, 3),
                                   cycle.global_to_ego)[0, :2]
-        if np.linalg.norm(centre) > max_range:
+        if abs(centre[0]) > x_range + margin or abs(centre[1]) > y_range + margin:
             continue
         boxes.append({
             "name": ann["category_name"],
@@ -151,9 +156,11 @@ def run_scene(nusc, scene_name, args, grid_config, cluster_config):
         })
 
         if args.viz_every and index % args.viz_every == 0:
-            boxes = annotation_boxes(nusc, cycle, args.plot_range)
-            plot_cycle(cycle, grid, cells, detections, boxes, args.plot_range,
-                       os.path.join(scene_dir, f"frame_{index:03d}.png"), dropped)
+            boxes = annotation_boxes(nusc, cycle, args.x_range, args.y_range)
+            plot_cycle(cycle, grid, cells, detections, boxes,
+                       x_range=args.x_range, y_range=args.y_range,
+                       out_path=os.path.join(scene_dir, f"frame_{index:03d}.png"),
+                       masked_out=dropped)
             if not args.no_camera:
                 overlay(nusc, cycle, detections,
                         out_path=os.path.join(scene_dir, f"camera_{index:03d}.png"))
@@ -202,7 +209,10 @@ def main():
                              "velocity: moving->car, static->barrier")
 
     parser.add_argument("--viz-every", type=int, default=5)
-    parser.add_argument("--plot-range", type=float, default=50.0)
+    parser.add_argument("--x-range", type=float, default=150.0,
+                        help="BEV half-extent along ego x (longitudinal), m")
+    parser.add_argument("--y-range", type=float, default=50.0,
+                        help="BEV half-extent along ego y (lateral), m")
     parser.add_argument("--no-camera", action="store_true")
     parser.add_argument("--no-eval", action="store_true")
     args = parser.parse_args()

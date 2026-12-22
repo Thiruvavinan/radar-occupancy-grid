@@ -34,12 +34,15 @@ physically see, with classification ignored:
 
 | match distance | precision | recall | F1 | position error |
 |---|---|---|---|---|
-| 2.0 m | 46.4% | 29.5% | 36.1% | 1.39 m |
-| **4.0 m** | **58.8%** | **37.4%** | **45.7%** | 1.63 m |
+| 2.0 m | 32.3% | 46.3% | 38.1% | 1.37 m |
+| **4.0 m** | **43.4%** | **62.1%** | **51.1%** | 1.81 m |
 
-It finds about a third of visible objects, and is right about 60% of the time
-when it reports one. Velocity error is **0.20 m/s** — Doppler is what radar
-measures well.
+It finds about three in five visible objects, and is right a little over 40% of
+the time when it reports one. Against all annotations, 4 m precision is
+**66.3%**: the radar-visible score counts a detection that matches an object
+with no radar points as a false positive. Velocity error is **0.21 m/s** —
+Doppler is what radar measures well, but only its radial part, so an object
+crossing in front can look slower than it is, or even static.
 
 Split by whether the ground truth is actually moving (its own measured velocity,
 not its category — a parked car is not a mover and a walking pedestrian is), at
@@ -47,18 +50,22 @@ a 2 m match:
 
 | | precision | recall | motion call correct |
 |---|---|---|---|
-| moving objects | 34.7% | 29.8% | 75.7% |
-| static objects | 50.6% | 29.4% | **98.7%** |
+| moving objects | 28.6% | 46.8% | 77.6% |
+| static objects | 33.4% | 46.1% | **99.0%** |
 
 It finds moving and static objects about equally well, but calls stationary
-things right almost always while missing the motion of roughly a quarter of real
+things right almost always while missing the motion of roughly one in five real
 movers.
 
-On the full official benchmark: **mAP 0.0034, NDS 0.0158, car AP 0.0342.** That
+On the full official benchmark: **mAP 0.0067, NDS 0.0173, car AP 0.0667.** That
 is low almost entirely because radar carries no semantic information — it cannot
 tell a car from a pedestrian from a fence, so every detection is labelled `car`
 and nine of ten classes score zero by construction. Removing classification from
-the same nuScenes scoring code raises AP to **0.071**, a 20× difference.
+the same nuScenes scoring code — every box collapsed to one class, scored
+against all annotations — gives AP **0.067**, 10× the mAP. That is almost
+exactly the car AP: the 10× is the ten-class average dividing car AP by ten, not
+a better detector hiding underneath. (Against radar-visible annotations only,
+the same single-class AP is 0.099.)
 
 Other limits worth knowing: box height is a fixed 1.5 m and orientation is
 inferred from the velocity vector (identity when stationary) — radar measures
@@ -75,9 +82,9 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python -m pip install --no-deps nuscenes-devkit
 
-python scripts/run_stage1.py --verify   # coordinate + timing checks
-python scripts/run_stage1.py            # full pipeline + official eval
-python eval/run_detection_only_eval.py  # detection judged without classification
+python scripts/run_stage1.py --verify        # coordinate + timing checks
+python scripts/run_stage1.py --viz-every 8   # full pipeline + official eval
+python eval/run_detection_only_eval.py       # detection judged without classification
 ```
 
 ```

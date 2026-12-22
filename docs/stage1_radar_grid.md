@@ -2,6 +2,10 @@
 
 Depth for anyone who wants it; the README is the two-minute version.
 
+Numbers in §6 are from the current code (commit c8afa1d). The tables in §5, §5b
+and §8 are kept as the record of how earlier choices were made; most predate
+that commit, and each says so.
+
 ---
 
 ## 1. Coordinate convention, verified
@@ -108,20 +112,34 @@ not deleted and recreated on alternating frames).
 A world-anchored grid accumulates static objects well and moving ones not at
 all: at 2 Hz a vehicle at 10 m/s crosses ten 1 m cells between cycles, never
 revisits one, and never reaches a second hit. So before each update **every**
-cell is carried to `center + v·dt`. There is no static/dynamic branch: a
-stationary cell has `v ≈ 0` and stays put on its own. Where two cells land on
-one square the better-supported one survives.
+cell is moved by `v·dt`. There is no static/dynamic branch: a stationary cell
+has `v ≈ 0` and stays put on its own. Where two cells land on one square the
+better-supported one survives.
+
+The move is applied to a **continuous position** stored on each cell, not to the
+cell centre. Each hit pulls that position toward where the cycle's returns
+landed, and it is also what clustering and box centres use. Before commit
+c8afa1d the cell was moved from its centre and snapped to the new square's
+centre, which threw the remainder away: at `dt = 0.5 s` and 1 m cells anything
+under 1 m/s never left its square, and a 1.5 m/s target moved 1 m per step
+instead of 0.75 m.
 
 An earlier version gated this on `|v| ≥ 0.5 m/s`, reasoning that advecting
 static cells would inject velocity noise into the part of the grid that already
-worked. Measured, the gate changed nothing (56.7% vs 56.6% precision, recall and
-motion call identical), so it was removed — see §5b.
+worked. It was removed on the strength of a measurement that could not have
+shown a difference — see §5b.
 
 ## 5. Parameter selection
 
-Chosen on **mini_train**, reported once on **mini_val**, so the headline numbers
-are not fitted to the split they are quoted on. Class-agnostic recall/precision
-at 4 m on mini_train:
+Resolution and the filter thresholds were chosen on **mini_train**. Not
+everything was kept off the reporting split, though: the ablations in §5b and
+the road-mask comparison in §8 were measured on **mini_val**, the split the
+headline numbers are quoted on, so those choices are not fully held out.
+
+Class-agnostic recall/precision at 4 m on mini_train, measured **before
+c8afa1d**, when DBSCAN still weighted each cell by its confidence. That made
+`min_samples` 1 behave as "at least two cells" and 2 as "at least three", so
+read the `min_samples` column with that in mind:
 
 | configuration | recall | precision | NDS |
 |---|---|---|---|
@@ -129,22 +147,36 @@ at 4 m on mini_train:
 | res 0.5 m, `min_samples` 1, `l ≥ 0.4` | 42.6% | 24.9% | 0.0096 |
 | **res 1.0 m, `min_samples` 1, `l ≥ 0.4`** | **44.4%** | 23.7% | **0.0121** |
 
+`min_samples` re-measured on the current code, mini_train, radar-visible ground
+truth, 4 m match:
+
+| `min_samples` | detections | recall | precision | F1 | single-class AP | NDS |
+|---|---|---|---|---|---|---|
+| **1** | 6514 | **63.1%** | 42.6% | **50.9%** | **0.094** | **0.0141** |
+| 2 | 2580 | 38.3% | **63.8%** | 47.9% | 0.066 | 0.0132 |
+
 Two findings worth stating:
 
-- **`min_samples = 1`** is unusual and is the single biggest lever. With 2,
-  DBSCAN discards isolated confident cells as noise and recall at 4 m falls from
-  44.4% to 18.5%. Radar is sparse enough that a cell which already cleared the
-  log-odds and hit-count bars is real evidence; noise rejection belongs in that
-  filter, not in DBSCAN.
-- **A 0.5 m grid is slightly worse than 1.0 m.** Finer cells mostly split
-  evidence that should have accumulated together.
+- **`min_samples = 1`** lets a single confident cell stand alone as a
+  detection. Until c8afa1d it did not: confidence was passed to DBSCAN as a
+  sample weight, `p` is capped at 0.982, so a lone cell never reached a weight
+  of 1 and was always labelled noise. With that fixed, 1 versus 2 is a straight
+  trade — 1 raises recall from 38.3% to 63.1% and costs 21 points of precision.
+  F1 and AP both favour 1, so it stays. Radar is sparse enough that a cell which
+  already cleared the log-odds and hit-count bars is real evidence; noise
+  rejection belongs in that filter, not in DBSCAN.
+- **A 0.5 m grid was slightly worse than 1.0 m.** Finer cells mostly split
+  evidence that should have accumulated together. Measured before c8afa1d and
+  not re-measured since.
 
 ## 5b. How much motion-awareness does the pipeline actually need?
 
 Velocity is attached to every cell and every object, so `is_moving` is a derived
 property (`speed > 0.5 m/s`), stored nowhere. The fair question is whether the
 *pipeline* needs a static/dynamic distinction at all, or whether velocity alone
-suffices. Measured on mini_val at a 4 m match:
+suffices. Measured on mini_val at a 4 m match, before c8afa1d, so the absolute
+numbers are stale and the split was not held out (§5); they are kept as the
+record of why the mechanisms were removed.
 
 Measured with all three mechanisms still present, so the rows below describe
 the state *before* the two removals:
@@ -163,10 +195,13 @@ Two of the three motion-aware mechanisms were **removed as a result**:
   0.7 points on the motion call. Checked with road masking off as well, in case
   the mask had made it redundant — it had not; the split was simply never
   pulling its weight. Gone.
-- **The advection gate earned nothing.** Advecting only cells above 0.5 m/s
-  versus advecting every cell by its own velocity gives identical results
-  (56.7% vs 56.6% precision). Every cell now moves by `v·dt` and a static cell
-  stays put because its `v` is ~0. One rule instead of two.
+- **The advection gate was removed, but not on valid evidence.** Advecting only
+  cells above 0.5 m/s versus advecting every cell gave identical results
+  (56.7% vs 56.6% precision). But cells then snapped to their centre after each
+  move (§4), so a cell below 0.5 m/s moved under 0.25 m per step and never left
+  its square, gated or not — the test could not have shown a difference. Every
+  cell now moves by `v·dt`, which is the simpler rule; whether a gate would
+  matter with continuous positions has not been measured.
 
 What survives is **`min_hits_dynamic`**, and it is worth being precise about
 what it is: not a classification, but a rule about *evidence*. A cell carrying a
@@ -204,11 +239,11 @@ small.
 So the ~0 mAP is two things stacked: 9 of 10 classes structurally absent, and a
 car AP that is genuinely low for a classical detector. Learned detectors on this
 benchmark reach mAP ≈ 0.5–0.6; a non-learned radar-only baseline reaching
-`car AP = 0.012` is the honest number, not a bug.
+`car AP = 0.067` on mini_val is the honest number, not a bug.
 
-**What the TP errors say.** mAVE, per-class velocity error on car, is
-**0.184 m/s** — Doppler is the one quantity radar measures precisely, and it
-shows. mASE 0.963 and mAOE 1.079 rad are near their worst possible values,
+**What the TP errors say.** The velocity error on car (AVE) is
+**0.164 m/s** — Doppler is the one quantity radar measures precisely, and it
+shows. mASE 0.969 and mAOE 1.081 rad are near their worst possible values,
 which is expected: size is a cluster extent with a hardcoded 1.5 m height, and
 orientation is yaw-from-velocity with identity when static.
 
@@ -216,9 +251,9 @@ orientation is yaw-from-velocity with identity when static.
 
 | field | source | honest status |
 |---|---|---|
-| translation x, y | confidence-weighted centroid of cluster cells | measured |
+| translation x, y | confidence-weighted centroid of the cluster's cell positions | measured |
 | translation z | **0.0** | placeholder — radar does not resolve height |
-| size w, l | cluster extent, floored at 1.5 m | weak estimate |
+| size w, l | cluster extent across and along the heading, plus one cell, floored at 1.5 m | weak estimate |
 | size h | **1.5 m** | hardcoded constant |
 | rotation | yaw from velocity; identity when static | derived, not measured |
 | velocity | mean compensated velocity of the **current** cycle's returns | measured, and good |
@@ -236,7 +271,8 @@ location and indexed with an STRtree; cells whose global centre falls outside
 are dropped before clustering.
 
 **How aggressive it is:** only **17.1% of radar returns** fall on the drivable
-surface, so roughly two thirds of detections are removed. Measured on mini_val:
+surface, so roughly two thirds of detections are removed. Measured on mini_val
+(not held out, see §5) and before c8afa1d:
 
 | | mask off | mask on |
 |---|---|---|
