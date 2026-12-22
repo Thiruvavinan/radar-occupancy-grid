@@ -31,7 +31,12 @@ class ClusterConfig:
     # Radar is sparse enough that a cell which already cleared the log-odds and
     # hit-count bars is real evidence; noise rejection belongs in that filter.
     min_samples: int = 1
-    weight_by_confidence: bool = True
+    # Off by default. DBSCAN counts a point as core when the *sum of weights* in
+    # its neighbourhood reaches min_samples. p_exist is clamped at 0.982, so a
+    # lone cell never reaches 1 and is always labelled noise: with weights on,
+    # min_samples=1 silently meant "at least two cells". Confidence screening
+    # already happens in the grid filter, so it is not repeated here.
+    weight_by_confidence: bool = False
 
 
 def cluster_cells(snapshot, config: ClusterConfig | None = None) -> np.ndarray:

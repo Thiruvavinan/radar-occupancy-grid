@@ -181,16 +181,22 @@ def build_detections(cycle, snapshot, labels, resolution=0.5,
             velocity = (snapshot.mean_velocity[members] * weights[:, None]).sum(0)
 
         centre = (centers * weights[:, None]).sum(axis=0)
-        span = centers.max(axis=0) - centers.min(axis=0) + resolution
-        width, length = (max(float(span[1]), MIN_EXTENT),
-                         max(float(span[0]), MIN_EXTENT))
 
         speed = float(np.hypot(*velocity))
         moving = speed > MOVING_SPEED
         # Yaw from the velocity vector only when there is a velocity to speak
         # of; otherwise identity, because atan2 of a ~zero vector is noise.
-        rotation = (_yaw_to_quaternion(np.arctan2(velocity[1], velocity[0]))
-                    if moving else _yaw_to_quaternion(0.0))
+        yaw = float(np.arctan2(velocity[1], velocity[0])) if moving else 0.0
+        rotation = _yaw_to_quaternion(yaw)
+
+        # Extent in the box's own frame: length along the heading, width across
+        # it. Measuring on global axes and then rotating by yaw would swap or
+        # distort the two for any box not aligned with the map grid.
+        cos, sin = np.cos(yaw), np.sin(yaw)
+        local = (centers - centre) @ np.array([[cos, -sin], [sin, cos]])
+        span = local.max(axis=0) - local.min(axis=0) + resolution
+        width, length = (max(float(span[1]), MIN_EXTENT),
+                         max(float(span[0]), MIN_EXTENT))
 
         ego_xy = cycle.global_to_ego[:2, :2] @ centre + cycle.global_to_ego[:2, 3]
         ego_v = cycle.global_to_ego[:2, :2] @ velocity

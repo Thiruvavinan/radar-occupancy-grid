@@ -115,6 +115,11 @@ class Cell:
     mean_z: float = 0.0
     mean_vx: float = 0.0             # global frame
     mean_vy: float = 0.0
+    # Continuous global position of the cell's contents. It always lies inside
+    # square (i, j); the key is derived from it, never the other way round, so
+    # advection keeps its sub-cell remainder instead of snapping to the centre.
+    x: float = 0.0
+    y: float = 0.0
 
     @property
     def p_exist(self) -> float:
@@ -184,7 +189,7 @@ class RadarOccupancyGrid:
     def update(self, cycle) -> None:
         """Fold one RadarCycle into the grid.
 
-        1. advect moving cells along their own velocity
+        1. advect every cell along its own velocity
         2. hit  update: log-odds up, running means refreshed
         3. miss update: log-odds down for in-range cells that got nothing
         4. age out and delete
@@ -209,6 +214,11 @@ class RadarOccupancyGrid:
 
         Without advection in some form, a car at 10 m/s crosses ten 1 m cells
         between cycles, never revisits one, and never accumulates.
+
+        The move is applied to the cell's continuous position, not its centre.
+        Snapping to the centre each step would lose the remainder: at dt = 0.5 s
+        and 1 m cells, anything under 1 m/s would never leave its square, and a
+        1.5 m/s target would move 1 m per step instead of 0.75 m.
         """
         if not self.config.advect_dynamic_cells or self.last_timestamp is None:
             return
@@ -218,9 +228,9 @@ class RadarOccupancyGrid:
 
         moved: dict = {}
         for key, cell in self.cells.items():
-            predicted = self._to_center(key) + np.array([cell.mean_vx,
-                                                         cell.mean_vy]) * dt
-            new_key = tuple(self._to_index(predicted).tolist())
+            cell.x += cell.mean_vx * dt
+            cell.y += cell.mean_vy * dt
+            new_key = tuple(self._to_index([cell.x, cell.y]).tolist())
             cell.i, cell.j = new_key
             moved[new_key] = _keep_better(moved.get(new_key), cell, new_key)
         self.cells = moved
@@ -242,7 +252,9 @@ class RadarOccupancyGrid:
         for key, members in buckets.items():
             cell = self.cells.get(key)
             if cell is None:
-                cell = self.cells[key] = Cell(key[0], key[1], cfg.l_prior)
+                cx, cy = self._to_center(key)
+                cell = self.cells[key] = Cell(key[0], key[1], cfg.l_prior,
+                                              x=float(cx), y=float(cy))
 
             cell.log_odds = min(cell.log_odds + cfg.l_hit, cfg.log_odds_max)
             cell.hit_count += 1
@@ -257,6 +269,12 @@ class RadarOccupancyGrid:
                             - cell.mean_z) / n
             cell.mean_vx += (float(velocity[0]) - cell.mean_vx) / n
             cell.mean_vy += (float(velocity[1]) - cell.mean_vy) / n
+            # Position: the advected prediction corrected toward where this
+            # cycle's returns actually landed. Both lie inside square (i, j), so
+            # the blend does too and the key stays consistent.
+            position = cycle.points_global[members, :2].mean(axis=0)
+            cell.x += (float(position[0]) - cell.x) / n
+            cell.y += (float(position[1]) - cell.y) / n
 
         return set(buckets)
 
@@ -311,7 +329,7 @@ class RadarOccupancyGrid:
         if not cells:
             return _empty_snapshot()
 
-        centers = self._to_center([[c.i, c.j] for c in cells])
+        centers = np.array([[c.x, c.y] for c in cells], dtype=float)
         padded = np.hstack([centers, np.zeros((len(cells), 1))])
 
         return CellSnapshot(
